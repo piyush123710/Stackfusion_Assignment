@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"os"
 
-	_ "github.com/lib/pq"
+	_ "modernc.org/sqlite"
 )
 
 type ActiveBooking struct {
@@ -25,34 +24,44 @@ type OccupancyRow struct {
 }
 
 func main() {
-	db, err := sql.Open("postgres", getDSN())
+	db, err := sql.Open("sqlite", getDSN())
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer db.Close()
 
-	http.HandleFunc("/active-bookings", func(w http.ResponseWriter, r *http.Request) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/active-bookings", func(w http.ResponseWriter, r *http.Request) {
 		activeBookingsHandler(w, r, db)
 	})
-	http.HandleFunc("/occupancy", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/occupancy", func(w http.ResponseWriter, r *http.Request) {
 		occupancyHandler(w, r, db)
 	})
 
 	log.Println("Go API listening on :8080")
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	log.Fatal(http.ListenAndServe(":8080", enableCORS(mux)))
+}
+
+func enableCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func getDSN() string {
-	dsn := os.Getenv("GO_DB_DSN")
-	if dsn != "" {
-		return dsn
-	}
-	return "host=localhost port=5432 user=parking_user password=parking_pass dbname=parking_db sslmode=disable"
+	return "../backend-django/db.sqlite3"
 }
 
 func activeBookingsHandler(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	rows, err := db.Query(`
-		SELECT b.id, v.number_plate, s.number, l.name, b.start_time::text
+		SELECT b.id, v.number_plate, s.number, l.name, b.start_time
 		FROM parking_booking b
 		JOIN parking_vehicle v ON b.vehicle_id = v.id
 		JOIN parking_slot s ON b.slot_id = s.id
@@ -81,7 +90,7 @@ func activeBookingsHandler(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 
 func occupancyHandler(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	rows, err := db.Query(`
-		SELECT l.id, l.name, COUNT(s.id) FILTER (WHERE s.is_occupied = true) AS occupied_count
+		SELECT l.id, l.name, SUM(CASE WHEN s.is_occupied = 1 THEN 1 ELSE 0 END) AS occupied_count
 		FROM parking_parkinglot l
 		LEFT JOIN parking_slot s ON l.id = s.lot_id
 		GROUP BY l.id, l.name

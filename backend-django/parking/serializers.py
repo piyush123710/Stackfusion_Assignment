@@ -25,6 +25,7 @@ class BookingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
         fields = "__all__"
+        read_only_fields = ["start_time", "end_time"]
 
     def to_representation(self, instance):
         representation = super().to_representation(instance)

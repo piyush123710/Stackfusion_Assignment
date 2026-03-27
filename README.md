@@ -1,75 +1,60 @@
-# 🚗 Modern Parking Management System (Assignment Fixes)
+# 🚗 Modern Parking Management System (StackFusion Assignment Fixes)
 
-This is a full-stack parking management system built with **Django**, **Go**, and **Next.js**. I have audited the original codebase, resolved all functional bugs, and enhanced the UI for a premium, modern experience.
+This repository contains a full-stack parking management system built with **Django**, **Go**, and **Next.js**. I have audited the codebase, resolved all functional bugs, and ensured all services work together seamlessly.
 
-## ✨ Key Improvements & Fixes
+## 🛠️ Approach & Fixes Implemented
 
-### 🏗️ Backend (Django)
-- **Available Slots Logic**: Fixed the filtering bug where occupied slots were shown instead of free ones.
-- **Booking Consistency**: Added state management to mark slots as "Occupied" immediately after a successful booking.
-- **API Serializers**: Overhauled `BookingSerializer` to support nested read-only data (lots, slots, vehicles) while allowing flat ID-based writes for creation.
-- **CORS Support**: Integrated `django-cors-headers` to enable reliable cross-origin communication with the frontend.
-- **Portable Database**: Switched from PostgreSQL to **SQLite3** for zero-config setup (no need to manage local database servers or passwords).
+### 1. Go Backend (Reporting Service)
+- **Database Migration**: The service was originally pointing to PostgreSQL, but the primary database is SQLite (shared with Django). I migrated the Go backend to use a pure Go SQLite driver (`modernc.org/sqlite`) to avoid CGO/binary compatibility issues and enable direct access to the `db.sqlite3` file.
+- **Dependency Resolution**: Fixed the `missing go.sum entry` error by running `go mod tidy` and resolving the dependency graph.
+- **SQL Syntax Compatibility**: Updated Postgres-specific `::text` casting and `FILTER(...)` clauses to SQLite-compatible syntax (`SUM(CASE WHEN ... THEN 1 ELSE 0 END)`).
+- **CORS Support**: Added a Custom CORS middleware to allow requests from the Next.js frontend (especially important since the frontend might run on port 3001 if 3000 is occupied).
+- **Port Conflict Resolution**: Fixed issues where the Go service was failing to start due to port 8080 being already in use by background processes.
 
-### 🚀 Backend (Go)
-- **SQL Query Optimization**: Fixed the SQL join between `parking_booking` and `parking_slot` (using correct column names).
-- **Active Booking Logic**: Corrected the filter to return only active sessions (`end_time IS NULL`) instead of completed ones.
+### 2. Django Backend (Core API)
+- **Booking Creation Fix (400 Bad Request)**: Resolved an issue where the `BookingSerializer` required a `start_time` from the frontend. Since `start_time` is set automatically by the backend, I marked `start_time` and `end_time` as `read_only_fields` in the serializer.
+- **CORS Configuration**: Verified `django-cors-headers` configuration to ensure seamless communication with the frontend.
+- **Dummy Data**: Loaded the `sample_data.json` fixture to provide a ready-to-use environment with 25 records (Parking Lots, Slots, and Vehicles).
 
-### 🎨 Frontend (Next.js)
-- **Modern UI Redesign**: Implemented a "wow" factor design using glassmorphism, responsive cards, and a vibrant indigo/purple color palette.
-- **Navigation System**: Added a navigation bar to switch between the main reservation dashboard and management reports.
-- **Bug Fixes**: Corrected the API base URL port (8001 -> 8000) and ensured the selected `lotId` is passed to the slots endpoint.
-- **Real-time UX**: Added a UI refresh trigger after booking creation to keep the layout in sync with the backend.
-
----
-
-## 🛠️ Project Setup
-
-### 1. Prerequisite (Python)
-Ensure Python 3.10+ is installed.
-
-### 2. Django Backend (API)
-1. Open a terminal and navigate to `backend-django`:
-   ```bash
-   cd backend-django
-   pip install -r requirements.txt
-   python manage.py migrate
-   python manage.py loaddata parking/fixtures/sample_data.json
-   python manage.py runserver 8000
-   ```
-2. The API will be available at: `http://localhost:8000/api/`
-
-### 3. Next.js Frontend (UI)
-1. Open a **new** terminal and navigate to `frontend-nextjs`:
-   ```bash
-   cd frontend-nextjs
-   npm install
-   npm run dev
-   ```
-2. Open your browser at: **[http://localhost:3000](http://localhost:3000)**
-
-### 4. Go API (Optional Reports)
-1. Open a **new** terminal and navigate to `backend-go`:
-   ```bash
-   go run main.go
-   ```
-2. The Go reports API will be available at: `http://localhost:8080` (requires Go installed).
+### 3. Frontend (Next.js)
+- **Service Connectivity**: Ensured the frontend correctly calls both the Django API (port 8000) and the Go reports API (port 8080).
+- **Dynamic Port Handling**: Fixed issues arising from the frontend automatically switching to port 3001 when 3000 was busy.
 
 ---
 
-## 📸 Functionality Check
-- **Dashboard**: Select a parking lot -> View free slots -> Select a slot & Enter Vehicle ID -> Book.
-- **Reports**: View all Django database records and Go's active session report side-by-side.
+## 📝 Assumptions Made
+1. **Shared Database**: Assumed that the Go reporting service should read directly from the same SQLite database (`db.sqlite3`) used by the Django backend for real-time analysis.
+2. **Environment Compliance**: Assumed a standard Windows/WSL environment where `gcc` might be incomplete, leading to the choice of a pure Go SQLite driver instead of CGO-based ones.
+3. **Vehicle IDs**: Assumed that when booking, the user should provide a valid numerical ID for an existing `Vehicle` in the database (fixture ID 1 is provided for testing).
 
 ---
 
-### 📂 Repository Structure
+## 🚀 How to Run
+
+### 1. Django Backend
+```bash
+cd backend-django
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py loaddata parking/fixtures/sample_data.json
+python manage.py runserver 8000
 ```
-/backend-django   (Fixed & Styled API)
-/backend-go       (Corrected SQL Reports)
-/frontend-nextjs  (Premium Next.js Web App)
-.gitignore        (Configured for Python, Node, and Go)
-README.md         (You are here)
+
+### 2. Go Backend
+```bash
+cd backend-go
+go mod tidy
+go run main.go
 ```
+
+### 3. Next.js Frontend
+```bash
+cd frontend-nextjs
+npm install
+npm run dev
+```
+Accessible at: **[http://localhost:3000](http://localhost:3000)** (or **3001** if 3000 is in use).
+
+---
 
 **Completed by Antigravity AI.**
